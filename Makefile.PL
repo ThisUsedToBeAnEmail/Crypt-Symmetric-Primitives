@@ -77,7 +77,8 @@ C
     $have{MLOCK} = probe('mlock', <<'C');
 #include <sys/types.h>
 #include <sys/mman.h>
-int main(void) { char b[8]; mlock(b, sizeof b); munlock(b, sizeof b); return 0; }
+#include <unistd.h>
+int main(void) { char b[8]; mlock(b, sizeof b); munlock(b, sizeof b); return sysconf(_SC_PAGESIZE) < 0; }
 C
 }
 
@@ -149,7 +150,10 @@ my %WriteMakefileArgs = (
         (@xs ? ('Primitives.c' => join(' ', @xs)) : ()),
         'Primitives$(OBJ_EXT)' => join(' ', @headers),
     },
-    macro => { TARFLAGS => "--format=ustar -c -v -f" },
+    # On Windows, ExtUtils::Depends up to 0.8000 hands back a macro of its
+    # own, INST_DYNAMIC_LIB, and adds a rule whose target it is. Without the
+    # macro the rule has no target, and dmake stops at it.
+    macro => { %{ $dep{macro} || {} }, TARFLAGS => "--format=ustar -c -v -f" },
     dist  => { COMPRESS => 'gzip -9f', SUFFIX => 'gz', },
     # No glob of the dist's own name here: it would take the built tarball.
     # realclean removes the distribution directory by itself.

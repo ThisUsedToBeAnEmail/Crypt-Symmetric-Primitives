@@ -396,12 +396,18 @@ is(SymprimConsumer::equal('the same', 'the sama'), 0, 'and no where the last byt
 is(SymprimConsumer::equal('the same', 'The same'), 0, 'or the first');
 is(SymprimConsumer::equal('', ''), 1, 'and yes of two that are empty');
 {
-    my $here = Crypt::Symmetric::Primitives::_lock_memory(4096) ? 1 : 0;
-    my ($lock, $unlock, $as_they_were) = SymprimConsumer::locked(4096);
-    is($lock, $here ? $E{OK} : $E{NOLOCK}, 'lock_memory answers as the engine does on this machine, which ' . ($here ? 'locks' : 'does not lock'));
-    is($unlock, $here ? $E{OK} : -1, $here ? 'and unlock_memory lets go what it locked' : 'so there was nothing for unlock_memory to let go');
+    # Whether a system locks is its own to say, and it says so of the bytes
+    # it is asked about: of a block the engine makes for itself it may say
+    # otherwise. So the answer is held to what the header allows, and to the
+    # answer for the same pages asked for from inside the first of them.
+    my ($lock, $unlock, $lock_inside, $unlock_inside, $as_they_were) = SymprimConsumer::locked(4096);
+    my $locks = $lock == $E{OK};
+    ok($locks || $lock == $E{NOLOCK}, 'lock_memory answers that the bytes are locked or that the system will not lock them') or diag("it answered $lock");
+    is($unlock, $locks ? $E{OK} : -1, $locks ? 'and unlock_memory lets go what it locked' : 'so there was nothing for unlock_memory to let go');
+    is_deeply([ $lock_inside, $unlock_inside ], [ $lock, $unlock ], 'bytes that begin inside a page are answered for as those at its start are');
     is($as_they_were, 1, 'with the bytes as they were');
-    is_deeply([ SymprimConsumer::locked(0) ], [ $E{OK}, $E{OK}, 1 ], 'no bytes are locked and let go whatever the machine does');
+    is_deeply([ SymprimConsumer::locked(0) ], [ ($E{OK}) x 4, 1 ], 'no bytes are locked and let go whatever the machine does');
+    diag('memory lock through the table: ' . ($locks ? 'yes' : 'no'));
 }
 {
     my $count = Crypt::Symmetric::Primitives::_error_count();

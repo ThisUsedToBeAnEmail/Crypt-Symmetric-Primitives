@@ -406,20 +406,34 @@ void
 locked(len)
     UV len
   PREINIT:
-    static uint8_t held[65536];
-    int lock, unlock = -1;
+    static uint8_t held[3 * 65536];
+    uint8_t *page;
+    size_t rest;
+    int lock, unlock = -1, lock_inside, unlock_inside = -1;
   PPCODE:
-    /* What lock_memory answers for len bytes, what unlock_memory answers
-     * where they were locked, and whether the bytes are as they were. */
-    if (len > sizeof held)
+    /* What lock_memory answers for len bytes at the start of a page, what
+     * unlock_memory answers where they were locked, the same two for the
+     * bytes from one past that start to the same end, and whether every
+     * byte is as it was. A multiple of 65536 is the start of a page wherever
+     * a page is no longer than that, and the byte after it starts no page
+     * anywhere, so the two runs lie in the same pages and a system can
+     * only answer alike for both. */
+    if (len > 65536)
         croak("this test has no such room");
     memset(held, 0x5A, sizeof held);
-    lock = (SYMPRIM->lock_memory)(held, (size_t)len);
+    page = held + (65536 - PTR2UV(held) % 65536) % 65536;
+    rest = len > 1 ? (size_t)len - 1 : (size_t)len;
+    lock = (SYMPRIM->lock_memory)(page, (size_t)len);
     if (lock == SYMPRIM_ABI_OK)
-        unlock = (SYMPRIM->unlock_memory)(held, (size_t)len);
-    EXTEND(SP, 3);
+        unlock = (SYMPRIM->unlock_memory)(page, (size_t)len);
+    lock_inside = (SYMPRIM->lock_memory)(page + 1, rest);
+    if (lock_inside == SYMPRIM_ABI_OK)
+        unlock_inside = (SYMPRIM->unlock_memory)(page + 1, rest);
+    EXTEND(SP, 5);
     mPUSHi(lock);
     mPUSHi(unlock);
+    mPUSHi(lock_inside);
+    mPUSHi(unlock_inside);
     mPUSHi(all_are(held, sizeof held, 0x5A));
 
 const char *
@@ -650,6 +664,8 @@ misuse()
     HELD("lock_memory of no bytes at nowhere", (SYMPRIM->lock_memory)(NULL, 0), SYMPRIM_ABI_OK);
     HELD("unlock_memory of no bytes", (SYMPRIM->unlock_memory)(byte, 0), SYMPRIM_ABI_OK);
     HELD("unlock_memory of no bytes at nowhere", (SYMPRIM->unlock_memory)(NULL, 0), SYMPRIM_ABI_OK);
+    HELD("lock_memory of more bytes than there are", (SYMPRIM->lock_memory)(byte, ~(size_t)0), SYMPRIM_ABI_E_NOLOCK);
+    HELD("unlock_memory of more bytes than there are", (SYMPRIM->unlock_memory)(byte, ~(size_t)0), SYMPRIM_ABI_E_NOLOCK);
     HELD("error_message for a number under every one", (SYMPRIM->error_message)(-1) != NULL, 1);
     HELD("error_message for a number past every one", (SYMPRIM->error_message)(100000) != NULL, 1);
     ST(0) = sv_2mortal(newSViv(made));

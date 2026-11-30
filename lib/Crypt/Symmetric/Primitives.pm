@@ -6,7 +6,7 @@ use warnings;
 
 use Ex::Op;
 
-our $VERSION = '0.01';
+our $VERSION = '0.02';
 
 our (@EXPORT_OK, %EXPORT_TAGS);
 
@@ -30,7 +30,7 @@ Crypt::Symmetric::Primitives - a hash, a password hash and a seal
 
 =head1 VERSION
 
-Version 0.01
+Version 0.02
 
 =head1 SYNOPSIS
 
